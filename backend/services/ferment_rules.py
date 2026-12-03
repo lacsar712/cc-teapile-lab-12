@@ -9,6 +9,7 @@ from services.policy import (
     can_judge_endpoint,
     can_open_turn,
     can_seal_blend,
+    is_turn_gap_satisfied,
 )
 
 
@@ -53,13 +54,21 @@ def readiness_from_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
     seal_ok, seal_msg = can_seal_blend(_st(store), _st(judge), _st(blend))
     checks.append({"code": "seal_blend", "title": "可否封存拼配", "ok": seal_ok, "detail": seal_msg})
 
+    # 翻堆间隔只认间隔达标集合（gap_hours >= 下限），不再用「待翻/已翻」状态字眼放行；
+    # 间隔未满的「待翻」样例同样判红，避免对账被涂成可再翻绿。
     gap = float(turn.get("gap_hours") or 0) if turn else 0.0
-    gap_ok = (not turn) or gap >= MIN_TURN_GAP_HOURS or _st(turn) != "已翻"
+    gap_ok = (not turn) or is_turn_gap_satisfied(gap)
+    if not turn:
+        gap_detail = "尚无翻堆记录"
+    elif gap_ok:
+        gap_detail = f"最近间隔 {gap}h 已达标，下限 {MIN_TURN_GAP_HOURS}h"
+    else:
+        gap_detail = f"翻堆间隔未满：最近间隔 {gap}h，下限 {MIN_TURN_GAP_HOURS}h，未满不得再翻"
     checks.append({
         "code": "turn_gap",
         "title": "翻堆间隔",
-        "ok": gap_ok if turn else True,
-        "detail": f"最近间隔 {gap}h，下限 {MIN_TURN_GAP_HOURS}h" if turn else "尚无翻堆记录",
+        "ok": gap_ok,
+        "detail": gap_detail,
     })
 
     blocked = [c for c in checks if not c["ok"]]

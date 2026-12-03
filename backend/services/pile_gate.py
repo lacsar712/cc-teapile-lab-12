@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 from db import connect
 from services.ferment_rules import readiness_from_snapshot
+from services.policy import MIN_TURN_GAP_HOURS
 
 
 def _row(conn, sql: str, args: tuple = ()) -> Any:
@@ -57,6 +58,21 @@ def triage() -> dict[str, Any]:
             hints.append({"kind": "正式渥堆", "ref": row["pile_no"], "text": "正式渥堆档禁回改试堆；进行中禁改目标含水工艺档"})
         for row in conn.execute("SELECT * FROM pile_batch WHERE status='已出堆'").fetchall():
             hints.append({"kind": "已出堆", "ref": row["pile_no"], "text": "已出堆禁回退渥堆中"})
+        seen_gap: set[str] = set()
+        for row in conn.execute(
+            "SELECT * FROM turn_log WHERE gap_hours < ? ORDER BY id", (MIN_TURN_GAP_HOURS,)
+        ).fetchall():
+            if row["pile_no"] in seen_gap:
+                continue
+            seen_gap.add(row["pile_no"])
+            hints.append({
+                "kind": "翻堆间隔未满",
+                "ref": row["pile_no"],
+                "text": (
+                    f"翻堆间隔未满：最近间隔 {row['gap_hours']}h，"
+                    f"下限 {MIN_TURN_GAP_HOURS}h，未满不得再翻"
+                ),
+            })
         for row in conn.execute("SELECT * FROM climate_patrol WHERE status='未巡'").fetchall():
             hints.append({"kind": "温湿未巡", "ref": row["pile_no"], "text": "温湿未巡不得抽水分"})
         for row in conn.execute("SELECT * FROM moisture_test WHERE status='未测'").fetchall():

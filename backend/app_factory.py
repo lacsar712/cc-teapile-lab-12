@@ -50,7 +50,14 @@ def create_app() -> Bottle:
     @app.get("/api/gate/snapshot")
     def api_snapshot():
         require_login()
-        return pile_gate.snapshot(request.query.get("pile_no") or "")
+        # Bottle/Waitress 下 query string 可能按 latin-1 解码，导致中文批号 mojibake；
+        # 取回原始字节后按 UTF-8 还原（对已是正确 UTF-8 的输入幂等）。
+        raw = request.query.get("pile_no") or ""
+        try:
+            pile_no = raw.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pile_no = raw
+        return pile_gate.snapshot(pile_no)
 
     @app.get("/api/gate/triage")
     def api_triage():

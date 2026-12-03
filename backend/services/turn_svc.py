@@ -5,6 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from db import audit, connect, now_iso
+from services.policy import (
+    is_turn_gap_satisfied,
+    transition_note,
+    turn_gap_reject_text,
+    validate_status,
+)
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -34,6 +40,10 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
         raise ValueError("status不能为空")
     data["gap_hours"] = float(data["gap_hours"])
 
+    # 翻堆间隔闸：只认间隔小时数，未满（< 48h）立刻拒回，不写库、不涨行。
+    if not is_turn_gap_satisfied(data["gap_hours"]):
+        raise ValueError(turn_gap_reject_text(data["gap_hours"]))
+
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
     if 'actor' in ['turn_no', 'pile_no', 'gap_hours', 'status', 'note', 'actor', 'created_at', 'updated_at']:
@@ -41,12 +51,21 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     cols = ['turn_no', 'pile_no', 'gap_hours', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
+    # BEGIN IMMEDIATE 先取写锁：两名翻堆员并发再翻在此串行，闸口判定与写入同一事务，
+    # 不允许两端同时穿过间隔闸叠双份已翻。
     with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO turn_log (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            if not is_turn_gap_satisfied(data["gap_hours"]):
+                raise ValueError(turn_gap_reject_text(data["gap_hours"]))
+            cur = conn.execute(
+                "INSERT INTO turn_log (" + ", ".join(cols) + ") VALUES (" + ph + ")",
+                values,
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         item_id = int(cur.lastrowid)
     audit("turn_log", item_id, "create", "翻堆记录写入", actor)
     item = get_item(item_id)
@@ -58,17 +77,29 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not status:
         raise ValueError("状态不能为空")
-    from services.policy import transition_note, validate_status
     validate_status("turn_log", status)
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # 间隔未满的记录不得点成「已翻」：拒因停在间隔详情条。
+    if status == "已翻" and not is_turn_gap_satisfied(old.get("gap_hours")):
+        raise ValueError(turn_gap_reject_text(old.get("gap_hours")))
     with connect() as conn:
-        conn.execute(
-            "UPDATE turn_log SET status=?, updated_at=? WHERE id=?",
-            (status, now_iso(), item_id),
-        )
-        conn.commit()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT gap_hours FROM turn_log WHERE id=?", (item_id,)).fetchone()
+            if row is None:
+                raise ValueError("记录不存在")
+            if status == "已翻" and not is_turn_gap_satisfied(row["gap_hours"]):
+                raise ValueError(turn_gap_reject_text(row["gap_hours"]))
+            conn.execute(
+                "UPDATE turn_log SET status=?, updated_at=? WHERE id=?",
+                (status, now_iso(), item_id),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
     audit("turn_log", item_id, "status", transition_note("turn_log", str(old.get("status")), status), actor)
     item = get_item(item_id)
     if not item:

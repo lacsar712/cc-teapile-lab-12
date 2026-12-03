@@ -16,6 +16,15 @@
     </header>
     <div id="flash-bar" class="flash hidden"></div>
     <section class="card">
+      <h2>间隔详情条</h2>
+      <div id="gap-detail-bar" class="gap-bar" role="status" aria-live="polite">
+        <span id="gap-state-pill" class="chip">间隔未核对</span>
+        <span class="gap-hours" id="gap-hours-text">—</span>
+        <span class="muted" id="gap-limit-text"></span>
+        <span class="gap-detail" id="gap-full-text">提交翻堆或渥堆联读后，在此对出最近间隔小时与下限。</span>
+      </div>
+    </section>
+    <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>

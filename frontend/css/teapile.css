@@ -40,6 +40,15 @@ button.secondary { background: #a8895c; }
 .readiness-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .readiness-card { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; background: #fff; }
 .readiness-card.blocked { border-color: #d9a8a8; background: #fff6f4; }
+.gap-bar { display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+  border-radius: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); background: #fff; }
+.gap-bar.show { display: flex; }
+.gap-bar.blocked { border-color: #d9a8a8; background: #fff6f4; }
+.gap-bar.ok { border-color: #b7d3c0; background: #f1f7f2; }
+.gap-bar .gap-hours { font-weight: 700; font-size: 1.05rem; }
+.gap-bar.blocked .gap-hours { color: var(--danger); }
+.gap-bar.ok .gap-hours { color: var(--tea); }
+.gap-bar .gap-detail { flex-basis: 100%; color: var(--muted); font-size: .86rem; }
 .chain-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .chain-bar span { padding: 4px 8px; border-radius: 6px; background: #ebe2d4; font-size: .78rem; }
 @media (max-width: 720px) {

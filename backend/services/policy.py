@@ -62,6 +62,22 @@ CLIMATE_TEMP_BAND = (35.0, 65.0)
 CLIMATE_RH_BAND = (55.0, 95.0)
 
 
+def is_turn_gap_satisfied(gap_hours: float) -> bool:
+    """翻堆间隔是否达标：只认小时数，不认「待翻/已翻」状态字眼。"""
+    try:
+        return float(gap_hours) >= MIN_TURN_GAP_HOURS
+    except (TypeError, ValueError):
+        return False
+
+
+def turn_gap_reject_text(gap_hours: float) -> str:
+    """间隔详情条拒因：对出实际间隔小时与下限，停在间隔语义上。"""
+    return (
+        f"翻堆间隔未满：最近间隔 {float(gap_hours)}h，"
+        f"下限 {MIN_TURN_GAP_HOURS}h，未满不得再翻"
+    )
+
+
 def assert_moisture_target(value: float) -> None:
     lo, hi = TARGET_MOISTURE_BAND
     if value < lo or value > hi:
